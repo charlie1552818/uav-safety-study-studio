@@ -2217,6 +2217,24 @@ button:active:not(:disabled) {
 }
 
 @media (max-width: 680px) {
+  .topbar {
+    height: auto;
+  }
+  .topbar__inner {
+    flex-wrap: wrap;
+    padding: var(--space-2) var(--gutter);
+    gap: var(--space-2);
+  }
+  .brand-copy {
+    display: none;
+  }
+  .topnav {
+    order: 3;
+    width: 100%;
+    overflow-x: auto;
+    padding-top: var(--space-1);
+    border-top: 1px solid var(--color-border);
+  }
   .paper-grid {
     grid-template-columns: 1fr;
   }
@@ -2224,7 +2242,9 @@ button:active:not(:disabled) {
     display: none;
   }
   .topnav__btn {
-    padding: var(--space-2);
+    padding: var(--space-1) var(--space-2);
     font-size: var(--text-12);
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 }
