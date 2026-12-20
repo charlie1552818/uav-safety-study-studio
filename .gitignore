@@ -1,0 +1,10 @@
+node_modules
+dist
+docs-source/
+*.pdf
+!public/docs-enc/**/*.pdf.enc
+.DS_Store
+Thumbs.db
+*.local
+.env
+.env.*
