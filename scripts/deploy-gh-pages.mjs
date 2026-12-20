@@ -19,12 +19,7 @@ const worktreeDir = path.join(os.tmpdir(), `uav-safety-study-ghpages-${Date.now(
 try {
   // Ensure remote gh-pages shares main's blob history so encrypted .pdf.enc files are never re-uploaded
   runRoot(['push', '-f', 'origin', 'HEAD:refs/heads/gh-pages']);
-  try {
-    execFileSync('git', ['branch', '-D', 'gh-pages'], { cwd: rootDir, stdio: 'ignore' });
-  } catch {
-    // ignore
-  }
-  runRoot(['worktree', 'add', '-b', 'gh-pages', worktreeDir, 'HEAD']);
+  runRoot(['worktree', 'add', '--detach', worktreeDir, 'HEAD']);
 
   const runWt = (args) =>
     execFileSync('git', args, { cwd: worktreeDir, stdio: 'inherit' });
@@ -44,7 +39,7 @@ try {
 
   runWt(['add', '-A']);
   runWt(['commit', '-m', `Deploy UAV Safety Study Studio (${new Date().toISOString().slice(0, 10)})`]);
-  runWt(['push', '--progress', 'origin', 'gh-pages']);
+  runWt(['push', '--progress', 'origin', 'HEAD:refs/heads/gh-pages']);
   console.log('Successfully deployed dist/ to gh-pages reusing shared blobs.');
 } finally {
   try {
