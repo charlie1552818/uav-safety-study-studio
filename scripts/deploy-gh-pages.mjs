@@ -39,7 +39,7 @@ try {
 
   runWt(['add', '-A']);
   runWt(['commit', '-m', `Deploy UAV Safety Study Studio (${new Date().toISOString().slice(0, 10)})`]);
-  runWt(['push', '--progress', 'origin', 'HEAD:refs/heads/gh-pages']);
+  runWt(['-c', 'pack.useSparse=false', 'push', '--progress', 'origin', 'HEAD:refs/heads/gh-pages']);
   console.log('Successfully deployed dist/ to gh-pages reusing shared blobs.');
 } finally {
   try {
