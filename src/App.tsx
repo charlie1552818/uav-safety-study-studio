@@ -187,11 +187,18 @@ export function App() {
         <div className="topbar__inner">
           <div className="brand-link" onClick={() => switchView('mockbank')} role="button" tabIndex={0}>
             <span className="brand-stamp" aria-hidden="true">
-              UA
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <rect x="2.5" y="2.5" width="5.5" height="5.5" stroke="currentColor" strokeWidth="1.8" />
+                <rect x="16" y="2.5" width="5.5" height="5.5" stroke="currentColor" strokeWidth="1.8" />
+                <rect x="2.5" y="16" width="5.5" height="5.5" stroke="currentColor" strokeWidth="1.8" />
+                <rect x="16" y="16" width="5.5" height="5.5" stroke="currentColor" strokeWidth="1.8" />
+                <path d="M8 8L16 16M16 8L8 16" stroke="currentColor" strokeWidth="1.8" />
+                <polygon points="12,7.5 16.5,12 12,16.5 7.5,12" fill="currentColor" />
+              </svg>
             </span>
             <span className="brand-copy">
-              <span className="brand-title">多四旋翼安全滤波全证明与文献题库</span>
-              <span className="brand-sub">UAV Safety Study Studio | {PDF_CATALOG.length} Docs</span>
+              <span className="brand-title">非光滑无人机</span>
+              <span className="brand-sub">Nonsmooth UAV | {PDF_CATALOG.length} Docs</span>
             </span>
           </div>
 

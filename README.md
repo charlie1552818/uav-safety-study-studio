@@ -1,4 +1,4 @@
-# 多四旋翼精确几何安全滤波器：全证明拆解、开放补测与 75 篇文献题库（UAV Safety Study Studio）
+# 非光滑无人机 — 全证明拆解、开放补测与 75 篇文献题库
 
 面向《A Solver-Free Safety Filter with Exact Minimal-Deviation Projection for Multiple Quadrotors under Attitude Lag》论文主稿与中英文完整技术报告构建的交互式证明拆解题库、开放补测诊断库与全套加密 PDF 溯源学习工作台。
 

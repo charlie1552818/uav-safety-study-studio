@@ -1,20 +1,35 @@
 {
-  "name": "多四旋翼安全滤波全证明与文献题库",
-  "short_name": "无人机安全滤波题库",
+  "name": "非光滑无人机",
+  "short_name": "非光滑无人机",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#ECE4D2",
-  "theme_color": "#1B1A17",
+  "background_color": "#F8F5EE",
+  "theme_color": "#1C1B18",
+  "lang": "zh-CN",
   "icons": [
     {
       "src": "./icons/icon-192.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
       "src": "./icons/icon-512.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

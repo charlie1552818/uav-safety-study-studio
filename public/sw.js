@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'sat-study-shell-v1';
+const SHELL_CACHE = 'uav-study-shell-v2';
 const SHELL_URLS = ['./', './index.html', './manifest.webmanifest', './favicon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -17,7 +17,7 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((k) => k.startsWith('sat-study-shell-') && k !== SHELL_CACHE)
+            .filter((k) => (k.startsWith('sat-study-shell-') || k.startsWith('uav-study-shell-')) && k !== SHELL_CACHE)
             .map((k) => caches.delete(k)),
         ),
       )
