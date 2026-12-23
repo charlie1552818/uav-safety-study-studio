@@ -5,6 +5,7 @@ import {
   Award,
   Bookmark,
   BookOpen,
+  Camera,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -47,6 +48,10 @@ import type {
   StudyQuestion,
 } from '../types/study';
 import { computeNextSrsDue } from '../utils/storage';
+import {
+  captureAndCopyAsyncQuestionImage,
+  captureAndCopyQuestionImage,
+} from '../utils/questionScreenshot';
 import { QuestionEvidenceBlock } from './QuestionEvidenceBlock';
 import { RichMathMarkdown } from './RichMathMarkdown';
 
@@ -221,6 +226,9 @@ export function MockExamBank({
   const [mobileSheetOpen, setMobileSheetOpen] = useState<boolean>(false);
   const [returnToSearchActive, setReturnToSearchActive] = useState<boolean>(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [capturingId, setCapturingId] = useState<string | null>(null);
+  const [copiedShotId, setCopiedShotId] = useState<string | null>(null);
+  const [searchCaptureQ, setSearchCaptureQ] = useState<StudyQuestion | null>(null);
 
   // Custom quiz generator state
   const allTrackNames = useMemo(() => dataset.summary.tracks.map((t) => t.name), [dataset.summary.tracks]);
@@ -240,13 +248,96 @@ export function MockExamBank({
 
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const quizTopRef = useRef<HTMLDivElement | null>(null);
+  const questionCaptureRef = useRef<HTMLDivElement | null>(null);
+  const searchCaptureRef = useRef<HTMLDivElement | null>(null);
+  const searchCaptureResolverRef = useRef<((el: HTMLElement) => void) | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const copiedTimerRef = useRef<number | null>(null);
   const autoSubmitRef = useRef<() => void>(() => undefined);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToastMsg(null), 2400);
+    toastTimerRef.current = window.setTimeout(() => setToastMsg(null), 2600);
+  };
+
+  useEffect(() => {
+    if (!searchCaptureQ) return;
+    let cancelled = false;
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        if (cancelled) return;
+        const el = searchCaptureRef.current;
+        const resolver = searchCaptureResolverRef.current;
+        if (el && resolver) {
+          searchCaptureResolverRef.current = null;
+          resolver(el);
+        }
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [searchCaptureQ]);
+
+  const markCopiedFeedback = (qid: string, method: 'clipboard' | 'download') => {
+    setCopiedShotId(qid);
+    if (copiedTimerRef.current) window.clearTimeout(copiedTimerRef.current);
+    copiedTimerRef.current = window.setTimeout(() => {
+      setCopiedShotId((cur) => (cur === qid ? null : cur));
+    }, 2000);
+    if (method === 'clipboard') {
+      showToast(`已复制 ${qid} 题目与作答截图到剪贴板，可直接 Ctrl+V 粘贴`);
+    } else {
+      showToast(`当前环境限制直接写入剪贴板图片，已自动下载 ${qid} 截图 PNG`);
+    }
+  };
+
+  const handleCaptureCurrentQuestion = (q: StudyQuestion) => {
+    const target = questionCaptureRef.current;
+    if (!target || capturingId) return;
+    setCapturingId(q.id);
+    // Invoke synchronously inside click handler to preserve ClipboardItem user-gesture token
+    void captureAndCopyQuestionImage(target, { fileName: `非光滑无人机-${q.id}` })
+      .then((res) => {
+        markCopiedFeedback(q.id, res.method);
+      })
+      .catch(() => {
+        showToast('生成截图失败，请重试');
+      })
+      .finally(() => {
+        setCapturingId((cur) => (cur === q.id ? null : cur));
+      });
+  };
+
+  const handleCaptureSearchQuestion = (q: StudyQuestion) => {
+    if (capturingId) return;
+    setCapturingId(q.id);
+    setSearchCaptureQ(q);
+    void captureAndCopyAsyncQuestionImage(
+      () =>
+        new Promise<HTMLElement>((resolve, reject) => {
+          searchCaptureResolverRef.current = resolve;
+          window.setTimeout(() => {
+            if (searchCaptureResolverRef.current === resolve) {
+              searchCaptureResolverRef.current = null;
+              reject(new Error('capture staging timeout'));
+            }
+          }, 3000);
+        }),
+      { fileName: `非光滑无人机-${q.id}` },
+    )
+      .then((res) => {
+        markCopiedFeedback(q.id, res.method);
+      })
+      .catch(() => {
+        showToast('生成截图失败，请重试');
+      })
+      .finally(() => {
+        searchCaptureResolverRef.current = null;
+        setSearchCaptureQ(null);
+        setCapturingId((cur) => (cur === q.id ? null : cur));
+      });
   };
 
   const qById = useMemo(() => {
@@ -2083,6 +2174,7 @@ export function MockExamBank({
 
                 return (
                   <section className="quiz-main" aria-label="当前作答题目">
+                    <div ref={questionCaptureRef} className="quiz-capture-scope">
                     {/* Question Header Bar */}
                     <header className="quiz-card-head">
                       <div className="badge-row">
@@ -2090,6 +2182,7 @@ export function MockExamBank({
                           <button
                             type="button"
                             className="btn btn--secondary btn--xs"
+                            data-capture-ignore="true"
                             onClick={() => {
                               setReturnToSearchActive(false);
                               setTab('search');
@@ -2115,14 +2208,39 @@ export function MockExamBank({
                           {currentQ.difficulty}
                         </span>
                         {practice.srsNextDue[currentQ.id] && (
-                          <span className="badge badge--warning num">
+                          <span className="badge badge--warning num" data-capture-ignore="true">
                             <Clock size={11} aria-hidden="true" />
                             <span>SRS 排期</span>
                           </span>
                         )}
                       </div>
 
-                      <div className="btn-group">
+                      <div className="btn-group" data-capture-ignore="true">
+                        <button
+                          type="button"
+                          className={
+                            copiedShotId === currentQ.id
+                              ? 'btn btn--secondary btn--sm btn--copied'
+                              : 'btn btn--secondary btn--sm'
+                          }
+                          disabled={capturingId !== null}
+                          title="把原题、选项与我的作答截图复制到剪贴板，不含标准解析与判分"
+                          onClick={() => handleCaptureCurrentQuestion(currentQ)}
+                        >
+                          {copiedShotId === currentQ.id ? (
+                            <Check size={14} aria-hidden="true" />
+                          ) : (
+                            <Camera size={14} aria-hidden="true" />
+                          )}
+                          <span>
+                            {capturingId === currentQ.id
+                              ? '截图中…'
+                              : copiedShotId === currentQ.id
+                                ? '已复制截图'
+                                : '截图复制'}
+                          </span>
+                        </button>
+
                         <button
                           type="button"
                           className={isStarred ? 'icon-btn icon-btn--active' : 'icon-btn'}
@@ -2162,13 +2280,15 @@ export function MockExamBank({
                             原题 | 第 {safeIndex + 1} / {visibleQuestions.length} 题
                           </span>
                           {obj && (
-                            <span className="badge">
+                            <span className="badge" data-capture-ignore="true">
                               <Shuffle size={11} aria-hidden="true" />
                               <span>{shuffleOpts ? '选项已乱序' : '原卷选项顺序'}</span>
                             </span>
                           )}
                         </div>
-                        <span className="kbd-tip">快捷键 A/B/C/D 或 1/2/3/4 作答 | 左右方向键切题</span>
+                        <span className="kbd-tip" data-capture-ignore="true">
+                          快捷键 A/B/C/D 或 1/2/3/4 作答 | 左右方向键切题
+                        </span>
                       </div>
 
                       <h3 className="quiz-q-title">
@@ -2208,13 +2328,19 @@ export function MockExamBank({
                                 <RichMathMarkdown content={opt.text} inline />
                               </span>
                               {showGraded && isKey && (
-                                <span className="option-card__status option-card__status--ok">
+                                <span
+                                  className="option-card__status option-card__status--ok"
+                                  data-capture-ignore="true"
+                                >
                                   <CheckCircle2 size={18} aria-hidden="true" />
                                   <span className="visually-hidden">正确答案</span>
                                 </span>
                               )}
                               {showGraded && isPicked && !isKey && (
-                                <span className="option-card__status option-card__status--err">
+                                <span
+                                  className="option-card__status option-card__status--err"
+                                  data-capture-ignore="true"
+                                >
                                   <XCircle size={18} aria-hidden="true" />
                                   <span className="visually-hidden">错误选项</span>
                                 </span>
@@ -2224,7 +2350,7 @@ export function MockExamBank({
                         })}
 
                         {submitted && (
-                          <div className="option-lock-bar" role="status">
+                          <div className="option-lock-bar" role="status" data-capture-ignore="true">
                             <span
                               className={
                                 gradeNow === 'correct'
@@ -2250,7 +2376,7 @@ export function MockExamBank({
                         )}
 
                         {!submitted && (
-                          <div className="btn-group">
+                          <div className="btn-group" data-capture-ignore="true">
                             {currentQ.type === '多选题' && mode === 'instant' && (
                               <button
                                 type="button"
@@ -2282,7 +2408,7 @@ export function MockExamBank({
                     {/* Subjective Proof / Open Experiment Draft Area */}
                     {!obj && (
                       <div className="practice-draft-wrap">
-                        <div className="practice-draft-head">
+                        <div className="practice-draft-head" data-capture-ignore="true">
                           <span className="section-hint">
                             主观推导作答区，输入草稿即在右侧答题卡标注「✎ 已作答」
                           </span>
@@ -2295,6 +2421,10 @@ export function MockExamBank({
                           ) : subjDone ? (
                             <span className="badge badge--accent">✎ 已作答 | 待点下方自评</span>
                           ) : null}
+                        </div>
+
+                        <div className="capture-draft-label capture-only-hidden" data-capture-only="true">
+                          我的作答
                         </div>
 
                         <textarea
@@ -2315,7 +2445,7 @@ export function MockExamBank({
                           }}
                         />
 
-                        <div className="practice-draft-actions">
+                        <div className="practice-draft-actions" data-capture-ignore="true">
                           <button
                             type="button"
                             className="btn btn--primary btn--sm"
@@ -2350,6 +2480,31 @@ export function MockExamBank({
                         </div>
                       </div>
                     )}
+
+                    {/* Capture-only neutral footer strip (hidden on live page, revealed in exported PNG) */}
+                    <div className="capture-only-footer capture-only-hidden" data-capture-only="true">
+                      <span className="capture-only-footer__brand">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                          <rect x="2.5" y="2.5" width="5.5" height="5.5" stroke="currentColor" strokeWidth="1.8" />
+                          <rect x="16" y="2.5" width="5.5" height="5.5" stroke="currentColor" strokeWidth="1.8" />
+                          <rect x="2.5" y="16" width="5.5" height="5.5" stroke="currentColor" strokeWidth="1.8" />
+                          <rect x="16" y="16" width="5.5" height="5.5" stroke="currentColor" strokeWidth="1.8" />
+                          <path d="M8 8L16 16M16 8L8 16" stroke="currentColor" strokeWidth="1.8" />
+                          <polygon points="12,7.5 16.5,12 12,16.5 7.5,12" fill="currentColor" />
+                        </svg>
+                        <span>非光滑无人机 | {currentQ.id}</span>
+                      </span>
+                      <span className="capture-only-footer__attempt num">
+                        {obj
+                          ? selDisplayLabels.length > 0
+                            ? `我的作答：已选 ${selDisplayLabels.join('、')}`
+                            : '我的作答：尚未作答'
+                          : subjHasDraft
+                            ? '我的作答：已填写推导草稿'
+                            : '我的作答：尚未填写'}
+                      </span>
+                    </div>
+                    </div>
 
                     {/* Standard Answer & Full Proof Card */}
                     {answerVisible && (
@@ -2600,14 +2755,40 @@ export function MockExamBank({
                       <span className="badge">{q.proofNode}</span>
                       {paper && <span className="section-hint">{paper.titleZh}</span>}
                     </div>
-                    <button
-                      type="button"
-                      className="btn btn--primary btn--xs"
-                      onClick={() => handleJumpFromSearch(q)}
-                    >
-                      <BookOpen size={13} aria-hidden="true" />
-                      <span>去刷这题</span>
-                    </button>
+                    <div className="btn-group">
+                      <button
+                        type="button"
+                        className={
+                          copiedShotId === q.id
+                            ? 'btn btn--secondary btn--xs btn--copied'
+                            : 'btn btn--secondary btn--xs'
+                        }
+                        disabled={capturingId !== null}
+                        title="把原题、选项与我的作答截图复制到剪贴板，不含解析"
+                        onClick={() => handleCaptureSearchQuestion(q)}
+                      >
+                        {copiedShotId === q.id ? (
+                          <Check size={12} aria-hidden="true" />
+                        ) : (
+                          <Camera size={12} aria-hidden="true" />
+                        )}
+                        <span>
+                          {capturingId === q.id
+                            ? '截图中…'
+                            : copiedShotId === q.id
+                              ? '已复制'
+                              : '截图复制'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--primary btn--xs"
+                        onClick={() => handleJumpFromSearch(q)}
+                      >
+                        <BookOpen size={13} aria-hidden="true" />
+                        <span>去刷这题</span>
+                      </button>
+                    </div>
                   </div>
                   <h4 className="browse-card__title">
                     <RichMathMarkdown content={q.title} inline />
@@ -2661,6 +2842,89 @@ export function MockExamBank({
           </div>
         </div>
       )}
+
+      {/* Hidden Off-Screen Staging Card for Full-Bank Search Screenshot Capture */}
+      {searchCaptureQ && (() => {
+        const q = searchCaptureQ;
+        const obj = isMcq(q);
+        const picked = practice.selectedOptions[q.id] || [];
+        const draftVal = practice.selfDrafts[q.id] || '';
+        const optView = obj ? buildOptionView(q, false, q.id) : null;
+        const pickedLabels = optView
+          ? picked.map((k) => optView.origToDisplay[k] ?? k).sort()
+          : picked;
+        const hasDraft = draftVal.trim().length > 0;
+        return (
+          <div className="search-capture-staging" aria-hidden="true">
+            <div ref={searchCaptureRef} className="quiz-capture-scope">
+              <header className="quiz-card-head">
+                <div className="badge-row">
+                  <span className="badge badge--ink num">{q.id}</span>
+                  <span className="badge badge--accent">{q.type}</span>
+                  <span className="badge">{q.sectionTag}</span>
+                  <span className="badge">{q.proofNode}</span>
+                  <span className="badge">{q.difficulty}</span>
+                </div>
+              </header>
+              <div className="role-card role-card--question">
+                <h3 className="quiz-q-title">
+                  <RichMathMarkdown content={q.title} inline />
+                </h3>
+                <div className="q-card__stem">
+                  <RichMathMarkdown content={q.stemMarkdown} />
+                </div>
+              </div>
+              {obj && optView && (
+                <div className="option-list">
+                  {optView.entries.map(({ item: opt, originalKey, displayKey }) => {
+                    const isPicked = picked.includes(originalKey);
+                    return (
+                      <div
+                        key={`sc-${q.id}-${originalKey}`}
+                        className={isPicked ? 'option-card option-card--selected' : 'option-card'}
+                        aria-pressed={isPicked}
+                      >
+                        <span className="option-card__bubble">{displayKey}</span>
+                        <span className="option-card__text">
+                          <RichMathMarkdown content={opt.text} inline />
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              {!obj && (
+                <div className="practice-draft-wrap">
+                  <div className="capture-draft-label">我的作答</div>
+                  <textarea className="practice-textarea" rows={4} readOnly value={draftVal} />
+                </div>
+              )}
+              <div className="capture-only-footer capture-only-hidden" data-capture-only="true">
+                <span className="capture-only-footer__brand">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <rect x="2.5" y="2.5" width="5.5" height="5.5" stroke="currentColor" strokeWidth="1.8" />
+                    <rect x="16" y="2.5" width="5.5" height="5.5" stroke="currentColor" strokeWidth="1.8" />
+                    <rect x="2.5" y="16" width="5.5" height="5.5" stroke="currentColor" strokeWidth="1.8" />
+                    <rect x="16" y="16" width="5.5" height="5.5" stroke="currentColor" strokeWidth="1.8" />
+                    <path d="M8 8L16 16M16 8L8 16" stroke="currentColor" strokeWidth="1.8" />
+                    <polygon points="12,7.5 16.5,12 12,16.5 7.5,12" fill="currentColor" />
+                  </svg>
+                  <span>非光滑无人机 | {q.id}</span>
+                </span>
+                <span className="capture-only-footer__attempt num">
+                  {obj
+                    ? pickedLabels.length > 0
+                      ? `我的作答：已选 ${pickedLabels.join('、')}`
+                      : '我的作答：尚未作答'
+                    : hasDraft
+                      ? '我的作答：已填写推导草稿'
+                      : '我的作答：尚未填写'}
+                </span>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Toast Feedback */}
       {toastMsg && (
